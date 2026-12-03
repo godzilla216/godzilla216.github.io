@@ -39,15 +39,16 @@
 .ratings-loading p{margin:0;color:var(--muted);font-size:.8125rem}
 #refresh-ratings{flex:none;border:1px solid #c6ddc7;border-radius:5px;background:#edf5e8;color:var(--green);padding:7px 10px;font-size:.875rem;font-weight:700}
 #refresh-ratings:disabled{opacity:.6}
-.team-rating{display:flex;align-items:center;gap:7px;margin-top:4px;min-height:18px;white-space:nowrap}
+.team-rating{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px;margin-top:4px;min-height:18px;white-space:nowrap}
 .rating-stars{position:relative;display:inline-block;font-size:1rem;line-height:1;letter-spacing:1px}
 .rating-empty{color:#b6beb8}
 .rating-filled{position:absolute;left:0;top:0;width:var(--rating-fill);overflow:hidden;color:#916400;white-space:nowrap}
 .rating-number{font-size:.8125rem;font-weight:700;color:var(--ink)}
 .rating-pending{font-size:.75rem;color:var(--muted);font-weight:500}
-.team-choice,.leaderboard .team{min-height:82px}
-.rank:not(.slot){min-height:76px}
-.bracket-grid .bracket-team{height:80px}
+.team-fpi{flex-basis:100%;font-size:.75rem;font-weight:600;color:var(--muted);line-height:1.4}
+.team-choice,.leaderboard .team{min-height:98px}
+.rank:not(.slot){min-height:94px}
+.bracket-grid .bracket-team{height:100px}
 @media(max-width:520px){.ratings-loading{align-items:start;flex-direction:column}.ratings-guide{padding:12px 14px}.rank{gap:6px}.rank-controls{gap:2px}.rank-button{min-width:24px}}
 
 /* The fan-poll playoff field. */
@@ -77,13 +78,13 @@
 .round-heading{min-height:69px}
 .round-heading h3{font-size:1.65rem;margin:0 0 6px}
 .round-heading p{font-size:.85rem;color:#a8beb1;margin:0}
-.round-matches{display:grid;grid-template-rows:repeat(4,172px);gap:16px}
+.round-matches{display:grid;grid-template-rows:repeat(4,208px);gap:16px}
 .bracket-game{position:relative;align-self:center;display:grid;gap:8px;min-width:0}
 .bracket-game::after{content:'';position:absolute;top:50%;left:100%;width:32px;border-top:1px solid #81978a;pointer-events:none}
-.quarterfinals .bracket-game:nth-child(odd)::after{width:16px;height:188px;border-right:1px solid #81978a}
+.quarterfinals .bracket-game:nth-child(odd)::after{width:16px;height:224px;border-right:1px solid #81978a}
 .quarterfinals .bracket-game:nth-child(even)::after,.semifinals .bracket-game:nth-child(2)::after,.championship .bracket-game::after{display:none}
 .semifinals .bracket-game{grid-row:span 2}
-.semifinals .bracket-game:first-child::after{width:16px;height:376px;border-right:1px solid #81978a}
+.semifinals .bracket-game:first-child::after{width:16px;height:448px;border-right:1px solid #81978a}
 .semifinals .bracket-game::before,.championship .bracket-game::before{content:'';position:absolute;top:50%;right:100%;width:16px;border-top:1px solid #81978a;pointer-events:none}
 .championship .bracket-game{grid-row:span 4}
 .bracket-team{display:flex;align-items:center;gap:8px;min-width:0;height:58px;padding:7px 0 7px 10px;border-radius:7px;background:#f2f6f1;color:var(--ink);overflow:hidden}

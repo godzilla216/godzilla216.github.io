@@ -144,9 +144,17 @@ Opening `app/index.html` directly will not work: voting needs the local server.
 
 Every team shows an independent 1-to-5-star resume rating in the directory,
 ballot, rankings, and playoff bracket. Ratings use 2026 ESPN records and completed
-game scores: 50% team win percentage, 30% opponents' average win percentage, and
-20% performance against strong opponents. Stars equal `1 + 4 * weighted score`,
+game scores and ESPN FPI: 40% team win percentage, 25% opponents' average win
+percentage, 15% performance against strong opponents, and 20% ESPN Football
+Power Index. Stars equal `1 + 4 * weighted score`,
 rounded to one decimal place. They do not change fan-poll points or seeds.
+
+Each team also displays its raw FPI value and national FPI rank. FPI is ESPN's
+prediction of point margin against an average team on a neutral field. Our
+formula scales it with `clamp((FPI + 30) / 60, 0, 1)`. If ESPN FPI is unavailable
+for a team, the app labels that omission and uses the original 50% record,
+30% opponents' records, 20% strong-opponent performance formula. FPI values are
+validated against the 2026 season; missing FPI is never treated as zero.
 
 Opponent records exclude every head-to-head game against the team being rated.
 A strong opponent has a win percentage of at least two-thirds across at least
@@ -157,7 +165,8 @@ with no other games also count as 50%. Ties count as half a win. Both FBS and FC
 opponent records are included. Regular-season and postseason results count.
 
 Ratings load independently of voting and are cached in the browser for one hour.
-The voting API proxies only the allowed ESPN standings and team schedules, so
+The voting API proxies only the allowed ESPN standings, team schedules, and
+season FPI feed, so
 browser CORS restrictions do not block ratings. Successful source responses are
 also cached by the server for an hour.
 Use **Refresh ratings** to fetch fresh data. Missing, inconsistent, or unavailable

@@ -13,7 +13,10 @@ async function handleRatingsData(request, env, path) {
   const params = new URL(request.url).searchParams;
   const root = 'https://site.api.espn.com/apis';
   let url;
-  if (path === '/api/ratings-data/standings') {
+  if (path === '/api/ratings-data/fpi') {
+    url = 'https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/' +
+      RATING_SEASON + '/powerindex?limit=1000';
+  } else if (path === '/api/ratings-data/standings') {
     const group = params.get('group');
     if (!['80', '81'].includes(group)) return json({error: 'Choose FBS or FCS standings.'}, 400);
     url = root + '/v2/sports/football/college-football/standings?season=' + RATING_SEASON + '&group=' + group;
@@ -34,8 +37,29 @@ async function handleRatingsData(request, env, path) {
         headers: {Accept: 'application/json'}, signal: AbortSignal.timeout(15000)
       });
       if (!response.ok) throw new Error('ESPN returned HTTP ' + response.status);
-      const data = await response.json();
-      if (Number(data.season?.year) !== RATING_SEASON) throw new Error('The season data is unavailable.');
+      const source = await response.json();
+      const fpiSource = path.endsWith('/fpi');
+      if (fpiSource ? (!Array.isArray(source.items) || !source.items.length || source.pageCount > 1 ||
+          source.items.some(item => Number(item.season) !== RATING_SEASON))
+          : Number(source.season?.year) !== RATING_SEASON) throw new Error('The season data is unavailable.');
+      // Return the fields used by ratings, rather than large rosters, media, and links.
+      const trimStandings = group => ({
+        standings: group.standings && {entries: group.standings.entries?.map(entry => ({
+          team: {id: entry.team?.id},
+          stats: entry.stats?.filter(stat => stat.name === 'overall' || stat.type === 'total')
+        }))},
+        children: group.children?.map(trimStandings)
+      });
+      const data = fpiSource ? {pageCount: source.pageCount, items: source.items.map(item => ({
+        season: item.season, team: item.team, lastUpdated: item.lastUpdated,
+        predictives: item.predictives?.filter(stat => ['fpi', 'fpirank'].includes(stat.name))
+      }))} : path.endsWith('/standings') ? {...trimStandings(source), season: source.season}
+        : {season: source.season, events: source.events?.map(event => ({
+          id: event.id, season: event.season, competitions: event.competitions?.map(competition => ({
+            status: {type: {completed: competition.status?.type?.completed}},
+            competitors: competition.competitors?.map(team => ({id: team.id, score: team.score}))
+          }))
+        }))};
       ratingsCache.set(url, {data, updatedAt: Date.now()});
       return data;
     })();

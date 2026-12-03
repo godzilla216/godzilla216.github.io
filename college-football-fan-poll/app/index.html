@@ -25,9 +25,10 @@
 <section class="ratings-guide" aria-label="Team star ratings">
 <details>
 <summary>How team stars are calculated</summary>
-<p>Each team's 1&ndash;5 star rating uses its <b>2026 season results</b>: 50% overall win percentage, 30% opponents' average win percentage, and 20% performance against strong opponents. The weighted score is converted to stars as 1 + 4 &times; score.</p>
+<p>Each team's 1&ndash;5 star rating uses its <b>2026 season results and ESPN FPI</b>: 40% overall win percentage, 25% opponents' average win percentage, 15% performance against strong opponents, and 20% ESPN Football Power Index. The weighted score is converted to stars as 1 + 4 &times; score.</p>
+<p><a href="https://www.espn.com/college-football/fpi/_/season/2026" target="_blank" rel="noopener noreferrer">ESPN FPI</a> measures predicted team strength as a point margin against an average team on a neutral field. The raw FPI value and national rank appear below each team's stars. For our formula, FPI is scaled from &minus;30 to +30 points into 0&ndash;1; values outside that range are capped. If FPI is missing, that team is labeled and uses the original formula: 50% record, 30% opponents' records, 20% strong-opponent performance.</p>
 <p>A strong opponent has won at least two-thirds of its other games, with at least three played. Opponent records exclude all games against the team being rated. Strong-opponent performance is 75% win percentage and 25% scoring margin, with each margin capped at &plusmn;21 points and scaled from 0 to 1. With no strong opponents faced, that component is neutral (50%). Opponents with no other games also count as 50%.</p>
-<p>Only completed games count. Ties count as half a win. Data comes from ESPN and is cached for one hour; missing or inconsistent results show as unavailable. Hover over a rating for the team's breakdown. Stars are independent of fan votes and playoff seeds.</p>
+<p>Only completed games count for record and game-performance components; FPI is ESPN's predictive model. Ties count as half a win. Data comes from ESPN and is cached for one hour; missing or inconsistent game results show as unavailable. Hover over a rating for the team's breakdown. Stars are independent of fan votes and playoff seeds.</p>
 </details>
 <div class="ratings-loading"><p id="ratings-status" role="status">Loading 2026 records and game results&hellip;</p><button id="refresh-ratings" type="button" disabled>Refresh ratings</button></div>
 </section>

@@ -1,5 +1,7 @@
 export const RATING_SEASON = 2026;
-export const RATINGS_CACHE_KEY = 'fan-poll:ratings:' + RATING_SEASON + ':v1';
+export const RATINGS_CACHE_KEY = 'fan-poll:ratings:' + RATING_SEASON + ':v2-fpi';
+export const FPI_URL = 'https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/' +
+  RATING_SEASON + '/powerindex?limit=1000';
 const CACHE_AGE = 60 * 60 * 1000;
 const ROOT = 'https://site.api.espn.com/apis';
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -19,6 +21,25 @@ export function collectRecords(group, records = new Map()) {
   }
   for (const child of group?.children ?? []) collectRecords(child, records);
   return records;
+}
+
+export function collectFpi(data) {
+  const ratings = new Map();
+  if (!Array.isArray(data?.items) || data.pageCount > 1) return ratings;
+  for (const item of data.items) {
+    const ref = item.team?.$ref?.match(/\/seasons\/(\d+)\/teams\/(\d+)(?:[/?]|$)/);
+    const value = item.predictives?.find(stat => stat.name === 'fpi')?.value;
+    const rank = item.predictives?.find(stat => stat.name === 'fpirank')?.value;
+    if (!ref || Number(ref[1]) !== RATING_SEASON || Number(item.season) !== RATING_SEASON || !Number.isFinite(value)) continue;
+    ratings.set(ref[2], {value, rank: Number.isInteger(rank) && rank > 0 ? rank : null,
+      updatedAt: item.lastUpdated ?? null});
+  }
+  return ratings;
+}
+
+export function describeFpi(fpi) {
+  return fpi ? 'ESPN FPI: ' + (fpi.value >= 0 ? '+' : '') + fpi.value.toFixed(1) +
+    (fpi.rank ? ', ranked ' + fpi.rank : '') + '.' : 'ESPN FPI unavailable; stars use the original 50/30/20 formula.';
 }
 
 export function completedGames(data, teamId) {
@@ -46,7 +67,7 @@ export function completedGames(data, teamId) {
 }
 
 // This is an independent resume rating. Fan-poll votes and playoff seeds never enter it.
-export function calculateTeamRating(record, games, records) {
+export function calculateTeamRating(record, games, records, fpi = null) {
   if (!record?.played || !Array.isArray(games) || games.length !== record.played) return null;
   const wins = games.filter(game => game.result === 1).length;
   const losses = games.filter(game => game.result === 0).length;
@@ -84,8 +105,12 @@ export function calculateTeamRating(record, games, records) {
   const strongMargin = strong.length
     ? strong.reduce((sum, game) => sum + clamp(game.margin, -21, 21), 0) / strong.length : null;
   const strongPerformance = strong.length ? 0.75 * strongWinPct + 0.25 * (0.5 + strongMargin / 42) : 0.5;
-  const score = 0.5 * winPct + 0.3 * opponentWinPct + 0.2 * strongPerformance;
+  const fpiScore = Number.isFinite(fpi?.value) ? clamp((fpi.value + 30) / 60, 0, 1) : null;
+  const score = fpiScore === null
+    ? 0.5 * winPct + 0.3 * opponentWinPct + 0.2 * strongPerformance
+    : 0.4 * winPct + 0.25 * opponentWinPct + 0.15 * strongPerformance + 0.2 * fpiScore;
   return {stars: Math.round(clamp(1 + 4 * score, 1, 5) * 10) / 10,
+    fpi: fpiScore === null ? null : fpi, fpiScore,
     winPct, opponentWinPct, strongPerformance, strongGames: strong.length,
     strongWins, strongLosses, strongTies, strongMargin};
 }
@@ -96,7 +121,7 @@ export function describeRating(rating, record) {
     '. Opponents win ' + (rating.opponentWinPct * 100).toFixed(1) + '% of their other games. ' +
     (rating.strongGames ? 'Against strong opponents: ' + strongRecord +
       '; average capped scoring margin ' + (rating.strongMargin >= 0 ? '+' : '') + rating.strongMargin.toFixed(1) + '.'
-      : 'No strong opponents faced; that component is neutral.');
+      : 'No strong opponents faced; that component is neutral.') + ' ' + describeFpi(rating.fpi);
 }
 
 export async function loadRatings(teamIds, {fetchImpl = globalThis.fetch, readData, storage, onUpdate = () => {},
@@ -104,9 +129,11 @@ export async function loadRatings(teamIds, {fetchImpl = globalThis.fetch, readDa
   const records = new Map();
   const ratings = new Map();
   const schedules = new Map();
+  const fpi = new Map();
   let completed = 0;
   let failures = 0;
-  const publish = (updatedAt = now) => onUpdate({records, ratings, completed, total: teamIds.length, failures, updatedAt});
+  const publish = (updatedAt = now) => onUpdate({records, ratings, fpi, completed, total: teamIds.length, failures, updatedAt,
+    fpiMissing: teamIds.filter(id => !fpi.has(id)).length});
   const cacheStorage = () => storage ?? globalThis.localStorage;
   if (!force) {
     try {
@@ -114,9 +141,12 @@ export async function loadRatings(teamIds, {fetchImpl = globalThis.fetch, readDa
       if (cache?.season === RATING_SEASON && now >= cache.updatedAt && now - cache.updatedAt < CACHE_AGE) {
         const cachedRecords = new Map(cache.records);
         const cachedSchedules = new Map(cache.schedules);
-        const cachedRatings = teamIds.map(id => calculateTeamRating(cachedRecords.get(id), cachedSchedules.get(id), cachedRecords));
-        if (teamIds.every((id, index) => cachedRecords.get(id)?.played === 0 || cachedRatings[index])) {
+        const cachedFpi = new Map(cache.fpi);
+        const cachedRatings = teamIds.map(id => calculateTeamRating(cachedRecords.get(id), cachedSchedules.get(id), cachedRecords, cachedFpi.get(id)));
+        if (teamIds.every((id, index) => Number.isFinite(cachedFpi.get(id)?.value) &&
+            (cachedRecords.get(id)?.played === 0 || cachedRatings[index]))) {
           for (const [id, record] of cachedRecords) records.set(id, record);
+          for (const [id, value] of cachedFpi) fpi.set(id, value);
           teamIds.forEach((id, index) => ratings.set(id, cachedRatings[index]));
           completed = teamIds.length;
           publish(cache.updatedAt);
@@ -125,13 +155,23 @@ export async function loadRatings(teamIds, {fetchImpl = globalThis.fetch, readDa
       }
     } catch { /* Storage is optional; blocked or outdated caches do not prevent live ratings. */ }
   }
-  const get = readData ?? (async url => {
+  const requestData = readData ?? (async url => {
     const response = await fetchImpl(url, {signal: AbortSignal.timeout(15000)});
     if (!response.ok) throw new Error('ESPN data returned HTTP ' + response.status);
     return response.json();
   });
-  const standings = await Promise.allSettled([80, 81].map(group =>
-    get(ROOT + '/v2/sports/football/college-football/standings?season=' + RATING_SEASON + '&group=' + group)));
+  const get = async url => {
+    try { return await requestData(url); }
+    catch {
+      // A single transient ESPN failure should not leave a team unrated.
+      await new Promise(resolve => setTimeout(resolve, 250));
+      return requestData(url);
+    }
+  };
+  const standings = await Promise.allSettled([
+    ...[80, 81].map(group => get(ROOT + '/v2/sports/football/college-football/standings?season=' + RATING_SEASON + '&group=' + group)),
+    get(FPI_URL)
+  ]);
   if (standings[0].status !== 'fulfilled' || Number(standings[0].value.season?.year) !== RATING_SEASON) {
     throw new Error('Season records are unavailable.');
   }
@@ -139,6 +179,9 @@ export async function loadRatings(teamIds, {fetchImpl = globalThis.fetch, readDa
     if (result.status === 'fulfilled' && Number(result.value.season?.year) === RATING_SEASON) collectRecords(result.value, records);
   }
   if (!records.size) throw new Error('Season records are unavailable.');
+  if (standings[2].status === 'fulfilled') {
+    for (const [id, value] of collectFpi(standings[2].value)) fpi.set(id, value);
+  }
   publish();
   let next = 0;
   await Promise.all(Array.from({length: Math.min(6, teamIds.length)}, async () => {
@@ -157,7 +200,7 @@ export async function loadRatings(teamIds, {fetchImpl = globalThis.fetch, readDa
             games = [...new Map([...games, ...postseason].map(game => [game.id, game])).values()];
           }
         }
-        const rating = calculateTeamRating(record, games, records);
+        const rating = calculateTeamRating(record, games, records, fpi.get(id));
         if (record.played && !rating) throw new Error('Incomplete opponent records or results.');
         schedules.set(id, games);
         ratings.set(id, rating);
@@ -169,10 +212,10 @@ export async function loadRatings(teamIds, {fetchImpl = globalThis.fetch, readDa
       publish();
     }
   }));
-  if (!failures) {
+  if (!failures && teamIds.every(id => fpi.has(id))) {
     try {
       cacheStorage().setItem(RATINGS_CACHE_KEY, JSON.stringify({season: RATING_SEASON, updatedAt: now,
-        records: [...records], schedules: [...schedules]}));
+        records: [...records], schedules: [...schedules], fpi: [...fpi]}));
     } catch { /* Voting and ratings also work without persistent browser storage. */ }
   }
 }

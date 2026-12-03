@@ -1,6 +1,6 @@
 import {API_BASE_URL} from './config.js';
 import {createPollApi} from './api.js';
-import {loadRatings, describeRating, RATING_SEASON} from './ratings.js';
+import {loadRatings, describeRating, describeFpi, RATING_SEASON} from './ratings.js';
 
 const read = createPollApi({apiBaseUrl: API_BASE_URL});
 const el = id => document.getElementById(id);
@@ -20,20 +20,23 @@ let resultsRequest = 0;
 
 let teamRecords = new Map();
 let teamRatings = new Map();
+let teamFpi = new Map();
 let ratingsLoading = true;
 
 function ratingDescription(id) {
   const rating = teamRatings.get(id);
   if (rating) return describeRating(rating, teamRecords.get(id));
-  if (ratingsLoading && !teamRatings.has(id)) return 'Star rating loading';
-  return teamRecords.get(id)?.played === 0 ? 'Not rated: no completed games' : 'Star rating unavailable';
+  const state = ratingsLoading && !teamRatings.has(id) ? 'Star rating loading'
+    : teamRecords.get(id)?.played === 0 ? 'Not rated: no completed games' : 'Star rating unavailable';
+  return state + (teamFpi.has(id) ? '. ' + describeFpi(teamFpi.get(id)) : '');
 }
 
 function paintRating(badge) {
   const id = badge.dataset.ratingFor;
   const description = ratingDescription(id);
-  if (badge.dataset.ratingState === description) return;
-  badge.dataset.ratingState = description;
+  const state = description + '|' + ratingsLoading;
+  if (badge.dataset.ratingState === state) return;
+  badge.dataset.ratingState = state;
   badge.title = description;
   badge.setAttribute('aria-label', description);
   const rating = teamRatings.get(id);
@@ -51,6 +54,14 @@ function paintRating(badge) {
     badge.textContent = ratingsLoading && !teamRatings.has(id) ? 'Rating loading\u2026'
       : teamRecords.get(id)?.played === 0 ? 'Not rated yet' : 'Rating unavailable';
   }
+  const fpi = teamFpi.get(id);
+  if (fpi || !ratingsLoading) {
+    const detail = node('span', 'team-fpi', fpi
+      ? 'FPI ' + (fpi.value >= 0 ? '+' : '') + fpi.value.toFixed(1) + (fpi.rank ? ' #' + fpi.rank : '')
+      : 'FPI unavailable');
+    detail.setAttribute('aria-hidden', 'true');
+    badge.append(detail);
+  }
   const choice = badge.closest('.team-choice');
   if (choice) choice.setAttribute('aria-label', 'Add ' + byId.get(id).name + '. ' + description);
 }
@@ -66,12 +77,14 @@ function updateTeamBadges() {
 async function refreshTeamRatings(force = false) {
   ratingsLoading = true;
   teamRatings = new Map();
+  teamFpi = new Map();
   el('refresh-ratings').disabled = true;
   el('ratings-status').textContent = 'Loading ' + RATING_SEASON + ' records and game results\u2026';
   updateTeamBadges();
   try {
     await loadRatings(teams.map(team => team.id), {force, readData(url) {
       const source = new URL(url);
+      if (source.pathname.endsWith('/powerindex')) return read('/api/ratings-data/fpi' + (force ? '?refresh=1' : ''));
       const teamId = source.pathname.match(/\/teams\/([^/]+)\/schedule$/)?.[1];
       const query = new URLSearchParams(teamId
         ? {team: teamId, seasontype: source.searchParams.get('seasontype')}
@@ -81,12 +94,14 @@ async function refreshTeamRatings(force = false) {
     }, onUpdate(data) {
       teamRecords = data.records;
       teamRatings = data.ratings;
+      teamFpi = data.fpi;
       const done = data.completed === data.total;
       ratingsLoading = !done;
       updateTeamBadges();
       const rated = [...teamRatings.values()].filter(Boolean).length;
       el('ratings-status').textContent = done
         ? rated + ' of ' + data.total + ' teams rated \u00b7 Updated ' + new Date(data.updatedAt).toLocaleString() +
+          (data.fpiMissing ? ' \u00b7 FPI unavailable for ' + data.fpiMissing + ' teams; those stars use the original formula.' : ' \u00b7 ESPN FPI included') +
           (data.failures ? ' \u00b7 Some results unavailable; try Refresh ratings.' : '')
         : 'Loading game results: ' + data.completed + ' of ' + data.total + ' teams';
     }});

@@ -176,6 +176,31 @@ test('ratings proxy reports failed or wrong-season sources and can retry them', 
   assert.equal((await fetch(url)).status, 200);
 });
 
+test('FPI proxy returns only current-season FPI and rank through the hosted API with CORS', async () => {
+  const {default: publicWorker} = await import('../cloudflare/worker.js');
+  const origin = 'https://fans.example';
+  let mode = 'current';
+  const request = () => new Request('https://api.example/api/ratings-data/fpi?refresh=1', {headers: {Origin: origin}});
+  const env = {ALLOWED_ORIGIN: origin, RATINGS_FETCH: async url => {
+    assert.equal(url, 'https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/2026/powerindex?limit=1000');
+    return Response.json({pageCount: mode === 'partial' ? 2 : 1, items: [{
+      season: mode === 'old' ? 2025 : 2026, team: {$ref: '/seasons/2026/teams/333'},
+      lastUpdated: '2026-11-24T09:00Z', predictives: [
+        {name: 'fpi', value: 19.3}, {name: 'fpirank', value: 5}, {name: 'projectedw', value: 10}
+      ]
+    }]});
+  }};
+  const response = await publicWorker.fetch(request(), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), origin);
+  const data = await response.json();
+  assert.deepEqual(data.items[0].predictives, [{name: 'fpi', value: 19.3}, {name: 'fpirank', value: 5}]);
+  mode = 'old';
+  assert.equal((await publicWorker.fetch(request(), env)).status, 503);
+  mode = 'partial';
+  assert.equal((await publicWorker.fetch(request(), env)).status, 503);
+});
+
 test('Pages client submits and updates independent ballots through the cross-origin API', async t => {
   const origin = 'https://fans.example.github.io';
   const server = await startServer({port: 0, databasePath: ':memory:',
