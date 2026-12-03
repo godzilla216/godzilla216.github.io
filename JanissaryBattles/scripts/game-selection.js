@@ -49,7 +49,7 @@
     const inputs = [...root.querySelectorAll("input")];
 
     function refresh() {
-        trigger.textContent = `Games: ${selected.length} selected`;
+        trigger.textContent = `Select games (${selected.length} selected)`;
         for (const input of inputs) {
             input.checked = selected.includes(Number(input.value));
             input.disabled = input.checked && selected.length === 1;
@@ -93,8 +93,12 @@
     runOnStartup(gameRuntime => {
         runtime = gameRuntime;
         runtime.addEventListener("tick", () => {
-            const playButton = runtime.objects.startButton.getFirstInstance();
-            const visible = runtime.layout.name === "menu" && !!playButton && playButton.width > 1;
+            const layout = runtime.layout.name;
+            const playButton = layout === "intro"
+                ? runtime.objects.play_intro_btn.getFirstInstance()
+                : runtime.objects.startButton.getFirstInstance();
+            const visible = (layout === "intro" || layout === "menu") &&
+                !!playButton && playButton.width > 1;
             if (!visible && dialog.open) dialog.close();
             root.hidden = !visible;
         });
